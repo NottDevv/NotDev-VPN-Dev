@@ -8,32 +8,32 @@ Set-StrictMode -Version Latest
 
 # Pin the upstream source: never build a moving main branch in a release.
 $UpstreamCommit = "48228f9277d10067fcc231de68938d838c485694"
-$SourceDirectory = Join-Path $env:RUNNER_TEMP "notdev-firefox-vpn-core-$UpstreamCommit"
+$SourceDirectory = Join-Path $env:RUNNER_TEMP "notdev-edition2-proxy-core-$UpstreamCommit"
 $ReleaseDirectory = [System.IO.Path]::GetFullPath($ReleaseDirectory)
-$Output = Join-Path $ReleaseDirectory "Firefox-VPN-Core.exe"
+$Output = Join-Path $ReleaseDirectory "NotDev-Proxy.exe"
 
 if (!(Get-Command git -ErrorAction SilentlyContinue)) {
-  throw "Git is required to fetch the pinned Firefox VPN core source."
+  throw "Git is required to fetch the pinned NotDev proxy core source."
 }
 if (!(Get-Command go -ErrorAction SilentlyContinue)) {
-  throw "Go is required to build the Firefox VPN core."
+  throw "Go is required to build the NotDev proxy core."
 }
 
 Remove-Item -LiteralPath $SourceDirectory -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $ReleaseDirectory | Out-Null
 
 git clone --filter=blob:none --no-checkout https://github.com/armanlife/arman-vpn-client.git $SourceDirectory
-if ($LASTEXITCODE -ne 0) { throw "Could not clone the Firefox VPN core source." }
+if ($LASTEXITCODE -ne 0) { throw "Could not clone the NotDev proxy core source." }
 
 git -C $SourceDirectory fetch --depth 1 origin $UpstreamCommit
-if ($LASTEXITCODE -ne 0) { throw "Could not fetch pinned Firefox VPN core commit $UpstreamCommit." }
+if ($LASTEXITCODE -ne 0) { throw "Could not fetch pinned NotDev proxy core commit $UpstreamCommit." }
 
 git -C $SourceDirectory checkout --detach FETCH_HEAD
-if ($LASTEXITCODE -ne 0) { throw "Could not check out the pinned Firefox VPN core source." }
+if ($LASTEXITCODE -ne 0) { throw "Could not check out the pinned NotDev proxy core source." }
 
 $actualCommit = (git -C $SourceDirectory rev-parse HEAD).Trim()
 if ($actualCommit -ne $UpstreamCommit) {
-  throw "Firefox VPN core source mismatch. Expected $UpstreamCommit, got $actualCommit."
+  throw "NotDev proxy core source mismatch. Expected $UpstreamCommit, got $actualCommit."
 }
 
 # Patch the upstream account store so OAuth tokens and stored passwords are
@@ -181,7 +181,7 @@ Set-Content -LiteralPath $passwordTestPath -Value $passwordTestContent -NoNewlin
 $goModPath = Join-Path $SourceDirectory "core/go.mod"
 $goMod = Get-Content -LiteralPath $goModPath -Raw
 $goVersion = [regex]::Match($goMod, '(?m)^go\s+(\d+\.\d+(?:\.\d+)?)\s*$')
-if (!$goVersion.Success) { throw "Could not read the Go version from the pinned Firefox VPN core go.mod." }
+if (!$goVersion.Success) { throw "Could not read the Go version from the pinned NotDev proxy core go.mod." }
 
 # Let Go select/download the exact toolchain required by the pinned module.
 $env:GOTOOLCHAIN = "go$($goVersion.Groups[1].Value)"
@@ -195,31 +195,31 @@ try {
   go test -mod=readonly ./internal/securefile ./internal/accounts ./internal/config ./internal/service
   if ($LASTEXITCODE -ne 0) { throw "Firefox VPN DPAPI storage tests failed." }
   go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X github.com/armanlife/arman-vpn-client/core/internal/version.Current=1.0.20" -o $Output ./cmd/arman-vpn-core
-  if ($LASTEXITCODE -ne 0) { throw "Firefox VPN core build failed." }
+  if ($LASTEXITCODE -ne 0) { throw "NotDev proxy core build failed." }
 } finally {
   Pop-Location
 }
 
 if (!(Test-Path -LiteralPath $Output) -or (Get-Item -LiteralPath $Output).Length -lt 1MB) {
-  throw "Firefox VPN core executable is missing or unexpectedly small: $Output"
+  throw "NotDev proxy core executable is missing or unexpectedly small: $Output"
 }
 
 $versionOutput = (& $Output -version 2>&1 | Out-String).Trim()
 if ($LASTEXITCODE -ne 0 -or !$versionOutput) {
-  throw "The built Firefox VPN core failed its version check."
+  throw "The built NotDev proxy core failed its version check."
 }
 
 $licenseSource = Join-Path $SourceDirectory "LICENSE"
 if (!(Test-Path -LiteralPath $licenseSource)) {
   throw "The upstream GPL-3.0 license file is missing."
 }
-Copy-Item -LiteralPath $licenseSource -Destination (Join-Path $ReleaseDirectory "LICENSE-Firefox-VPN-Core.txt") -Force
+Copy-Item -LiteralPath $licenseSource -Destination (Join-Path $ReleaseDirectory "LICENSE-NotDev-Proxy.txt") -Force
 @"
-Firefox VPN core source: https://github.com/armanlife/arman-vpn-client
+NotDev proxy core source: https://github.com/armanlife/arman-vpn-client
 Pinned upstream commit: $UpstreamCommit
 NotDev modification: Windows DPAPI encryption for config.json and account credentials
 DPAPI patch sources: patches/firefox-core in the NotDev source repository
-"@ | Set-Content -LiteralPath (Join-Path $ReleaseDirectory "FIREFOX-VPN-CORE-SOURCE.txt") -Encoding utf8
+"@ | Set-Content -LiteralPath (Join-Path $ReleaseDirectory "NOTDEV-PROXY-SOURCE.txt") -Encoding utf8
 
-Write-Host "Built Firefox VPN core $versionOutput from pinned commit $UpstreamCommit."
+Write-Host "Built NotDev proxy core $versionOutput from pinned commit $UpstreamCommit."
 Write-Host "Output: $Output"

@@ -481,11 +481,11 @@ class AppState extends ChangeNotifier {
     // Moving a portable folder intentionally starts a separate profile; old folders remain untouched.
     var executablePath =
         (executablePathForTesting ?? Platform.resolvedExecutable).toLowerCase();
-    // Build 59 used this filename to derive the Firefox profile namespace. Keep
-    // that identity while the actual installed executable is renamed to NotDev-VPN.exe.
+    // Build 59 used a separate executable identity for Edition 2 preferences. Keep
+    // that identity while both installed editions use the same NotDev-VPN.exe filename.
     if (Platform.isWindows && isFirefoxProduct &&
         File(executablePath).uri.pathSegments.last.toLowerCase() == 'notdev-vpn.exe') {
-      executablePath = '${File(executablePath).parent.path}${Platform.pathSeparator}notdev-vpn-firefox.exe';
+      executablePath = '${File(executablePath).parent.path}${Platform.pathSeparator}notdev-vpn-edition2.exe';
     }
     var hash = 0x811c9dc5;
     for (final unit in executablePath.codeUnits) {

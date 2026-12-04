@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	firefoxCoreName = "Firefox-VPN-Core.exe"
+	firefoxCoreName = "NotDev-Proxy.exe"
 	firefoxProxy    = "127.0.0.1:10810"
 	firefoxDashboardDefaultPort = 11820
 	firefoxDashboardPortFile = "dashboard-port"
@@ -57,7 +57,7 @@ func firefoxDataDirectory() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("locate the Windows user data folder: %w", err)
 	}
-	return filepath.Join(base, "NotDev VPN Firefox", "Firefox VPN"), nil
+	return filepath.Join(base, "NotDev VPN Edition 2", "Proxy"), nil
 }
 
 func firefoxDashboardAddress() (string, int, error) {
@@ -82,12 +82,12 @@ func ensureFirefoxDashboardPort() (string, int, error) {
 		_ = listener.Close()
 		if port != preferred {
 			if err := os.WriteFile(filepath.Join(dataDir, firefoxDashboardPortFile), []byte(strconv.Itoa(port)), 0600); err != nil {
-				return "", 0, fmt.Errorf("save available Firefox VPN dashboard port: %w", err)
+				return "", 0, fmt.Errorf("save available NotDev proxy dashboard port: %w", err)
 			}
 		}
 		return address, port, nil
 	}
-	return "", 0, errors.New("no available Firefox VPN dashboard port was found in the next 100 ports")
+	return "", 0, errors.New("no available NotDev proxy dashboard port was found in the next 100 ports")
 }
 
 func firefoxDNSQuery() []byte {
@@ -185,14 +185,14 @@ func ensureFirefoxCore(root string) error {
 
 	executable := filepath.Join(root, firefoxCoreName)
 	if info, err := os.Stat(executable); err != nil || info.IsDir() {
-		return fmt.Errorf("Firefox VPN core was not found: %s", executable)
+		return fmt.Errorf("NotDev proxy core was not found: %s", executable)
 	}
 	dataDir, err := firefoxDataDirectory()
 	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(dataDir, 0700); err != nil {
-		return fmt.Errorf("create Firefox VPN private data folder: %w", err)
+		return fmt.Errorf("create NotDev proxy private data folder: %w", err)
 	}
 
 	cmd := exec.Command(executable, "-app", "-data-dir", dataDir)
@@ -204,11 +204,11 @@ func ensureFirefoxCore(root string) error {
 	cmd.Stderr = os.Stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return fmt.Errorf("open Firefox VPN core control pipe: %w", err)
+		return fmt.Errorf("open NotDev proxy core control pipe: %w", err)
 	}
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
-		return fmt.Errorf("start Firefox VPN core: %w", err)
+		return fmt.Errorf("start NotDev proxy core: %w", err)
 	}
 
 	done := make(chan struct{})
@@ -235,7 +235,7 @@ func ensureFirefoxCore(root string) error {
 		close(done)
 		firefoxCore.mu.Unlock()
 		if waitErr != nil {
-			fmt.Fprintln(os.Stderr, "Firefox VPN core exited:", waitErr)
+			fmt.Fprintln(os.Stderr, "NotDev proxy core exited:", waitErr)
 		}
 	}()
 
@@ -251,9 +251,9 @@ func waitFirefoxCoreReady(done chan struct{}) error {
 			err := firefoxCore.exitErr
 			firefoxCore.mu.Unlock()
 			if err != nil {
-				return fmt.Errorf("Firefox VPN core exited during startup: %w", err)
+				return fmt.Errorf("NotDev proxy core exited during startup: %w", err)
 			}
-			return errors.New("Firefox VPN core stopped during startup")
+			return errors.New("NotDev proxy core stopped during startup")
 		default:
 		}
 
@@ -276,7 +276,7 @@ func waitFirefoxCoreReady(done chan struct{}) error {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return errors.New("Firefox VPN core did not become ready within 25 seconds")
+	return errors.New("NotDev proxy core did not become ready within 25 seconds")
 }
 
 func firefoxAPI(method, path string, payload []byte) ([]byte, error) {
@@ -452,7 +452,7 @@ func ensureFirefoxCoreSettings() error {
 	}
 	cfg, ok := view["config"].(map[string]any)
 	if !ok {
-		return errors.New("Firefox VPN core returned no settings config")
+		return errors.New("NotDev proxy core returned no settings config")
 	}
 
 	accountsRaw, err := firefoxAPI("GET", "/api/accounts", nil)
@@ -576,7 +576,7 @@ func handleFirefoxCommand(root string, action, rawPayload string) (string, error
 		stopFirefoxCore()
 		dataDir, err := firefoxDataDirectory(); if err != nil { return "", err }
 		if err := os.MkdirAll(dataDir, 0700); err != nil { return "", err }
-		if err := os.WriteFile(filepath.Join(dataDir, firefoxDashboardPortFile), []byte(strconv.Itoa(port)), 0600); err != nil { return "", fmt.Errorf("save Firefox VPN dashboard port: %w", err) }
+		if err := os.WriteFile(filepath.Join(dataDir, firefoxDashboardPortFile), []byte(strconv.Itoa(port)), 0600); err != nil { return "", fmt.Errorf("save NotDev proxy dashboard port: %w", err) }
 		return string(mustJSON(map[string]any{"port": port})), nil
 	}
 	if action == "testDns" {
@@ -673,7 +673,7 @@ func handleFirefoxCommand(root string, action, rawPayload string) (string, error
 		}
 		cfg, _ := view["config"].(map[string]any)
 		if cfg == nil {
-			return "", errors.New("Firefox VPN core returned no settings config")
+			return "", errors.New("NotDev proxy core returned no settings config")
 		}
 		accountsRaw, err := firefoxAPI("GET", "/api/accounts", nil)
 		if err != nil {

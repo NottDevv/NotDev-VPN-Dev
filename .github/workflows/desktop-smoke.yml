@@ -15,7 +15,7 @@ concurrency:
 
 # Increase this once for each NotDev-only development revision.
 env:
-  NOTDEV_DEV_REVISION: 2
+  NOTDEV_DEV_REVISION: 3
 
 permissions:
   contents: read
@@ -41,12 +41,12 @@ jobs:
             product: firefox
             product_name: "NotDev VPN"
             executable_name: "NotDev-VPN"
-            install_dir: "NotDev VPN Firefox"
+            install_dir: "NotDev VPN Edition 2"
             app_id: "8B1F8A9D-3C2E-4F70-9A51-6D2B7E4C9138"
             installer_base: "notdev-vpn-windows-x64-edition2"
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve upstream and NotDev development versions
         id: app_version
         shell: pwsh
@@ -71,19 +71,13 @@ jobs:
           "numeric_version=$numericVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Building ${{ matrix.product }}: upstream=$baseVersion; display=$appVersion; file=$fileVersion; numeric=$numericVersion."
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.23.0
         with:
           flutter-version: 3.47.7
           channel: stable
           cache: true
+          pub-cache: true
 
-      - name: Cache Flutter/Dart package dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.pub-cache
-          key: ${{ runner.os }}-pub-${{ hashFiles('pubspec.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-pub-
 
       - name: Install Linux desktop build dependencies
         if: matrix.platform == 'linux'
@@ -92,7 +86,7 @@ jobs:
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
 
       - name: Generate the missing Flutter desktop runner
-        run: flutter create --platforms=${{ matrix.platform }} --project-name=bpb .
+        run: flutter create --platforms=${{ matrix.platform }} --project-name=notdev .
 
       - name: Generate NotDev app icons
         if: matrix.platform == 'windows'
@@ -143,9 +137,9 @@ jobs:
         run: flutter pub get
 
       - name: Install Node.js for Cloudflare Worker bundling
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Build the bundled Cloudflare Worker asset
         working-directory: worker
@@ -181,7 +175,7 @@ jobs:
         shell: bash
         run: |
           if find test -type f -name '*_test.dart' -print -quit 2>/dev/null | grep -q .; then
-            flutter test --no-pub --dart-define=BPB_PRODUCT=${{ matrix.product }} "--dart-define=BPB_APP_VERSION=${{ steps.app_version.outputs.version }}"
+            flutter test --no-pub --dart-define=NOTDEV_PRODUCT=${{ matrix.product }} "--dart-define=NOTDEV_APP_VERSION=${{ steps.app_version.outputs.version }}"
           else
             echo "No project test files yet; skipping test suite."
           fi
@@ -195,7 +189,7 @@ jobs:
           Remove-Item -Force -ErrorAction SilentlyContinue NotDev-VPN.iss
 
       - name: Compile desktop shell
-        run: flutter build ${{ matrix.platform }} --release --no-pub --dart-define=BPB_PRODUCT=${{ matrix.product }} "--dart-define=BPB_APP_VERSION=${{ steps.app_version.outputs.version }}" --dart-define=BPB_BUILD_NUMBER=${{ github.run_number }}
+        run: flutter build ${{ matrix.platform }} --release --no-pub --dart-define=NOTDEV_PRODUCT=${{ matrix.product }} "--dart-define=NOTDEV_APP_VERSION=${{ steps.app_version.outputs.version }}" --dart-define=NOTDEV_BUILD_NUMBER=${{ github.run_number }}
 
       - name: Verify embedded Windows resources and metadata
         if: matrix.platform == 'windows'
@@ -207,7 +201,7 @@ jobs:
           $rc = Get-Content "windows/runner/Runner.rc" -Raw
           if (!(Test-Path $app)) { throw "Built NotDev executable not found: $app" }
           if (!(Test-Path $icon)) { throw "NotDev Windows icon not found: $icon" }
-          if ($rc -notmatch 'app_icon\.ico') { throw "Runner.rc does not reference the BPB application icon." }
+          if ($rc -notmatch 'app_icon\.ico') { throw "Runner.rc does not reference the NotDev application icon." }
 
           # Use Win32 version.dll directly. .NET FileVersionInfo retries language/code-page
           # fallbacks when FileVersion is intentionally absent; that fallback can overwrite
@@ -216,7 +210,7 @@ jobs:
           using System;
           using System.Runtime.InteropServices;
 
-          public static class BpbWin32ResourceVerifier
+          public static class NotDevWin32ResourceVerifier
           {
               [DllImport("version.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "GetFileVersionInfoSizeW")]
               public static extern uint GetFileVersionInfoSize(string fileName, out uint handle);
@@ -292,8 +286,8 @@ jobs:
           Add-Type -TypeDefinition $nativeSource
 
           # Confirm the actual compiled PE contains an icon group and icon image resources.
-          $groupIconCount = [BpbWin32ResourceVerifier]::CountResourceNames($app, 14)
-          $iconImageCount = [BpbWin32ResourceVerifier]::CountResourceNames($app, 3)
+          $groupIconCount = [NotDevWin32ResourceVerifier]::CountResourceNames($app, 14)
+          $iconImageCount = [NotDevWin32ResourceVerifier]::CountResourceNames($app, 3)
           if ($groupIconCount -lt 1 -or $iconImageCount -lt 1) {
             throw "NotDev icon is not embedded in the EXE (group icons=$groupIconCount, icon images=$iconImageCount)."
           }
@@ -301,17 +295,17 @@ jobs:
           # Read VERSIONINFO using its declared Translation table, not FileVersionInfo's
           # FileVersion-dependent fallback behavior.
           [uint32]$ignoredHandle = 0
-          $infoSize = [BpbWin32ResourceVerifier]::GetFileVersionInfoSize($app, [ref]$ignoredHandle)
+          $infoSize = [NotDevWin32ResourceVerifier]::GetFileVersionInfoSize($app, [ref]$ignoredHandle)
           if ($infoSize -eq 0) { throw "GetFileVersionInfoSize found no VERSIONINFO resource in $app." }
           $data = [Runtime.InteropServices.Marshal]::AllocHGlobal([int]$infoSize)
           try {
-            if (![BpbWin32ResourceVerifier]::GetFileVersionInfo($app, 0, $infoSize, $data)) {
+            if (![NotDevWin32ResourceVerifier]::GetFileVersionInfo($app, 0, $infoSize, $data)) {
               throw "GetFileVersionInfo failed: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
             }
 
             $translation = [IntPtr]::Zero
             [uint32]$translationBytes = 0
-            if (![BpbWin32ResourceVerifier]::VerQueryValue($data, '\VarFileInfo\Translation', [ref]$translation, [ref]$translationBytes)) {
+            if (![NotDevWin32ResourceVerifier]::VerQueryValue($data, '\VarFileInfo\Translation', [ref]$translation, [ref]$translationBytes)) {
               throw "VERSIONINFO has no VarFileInfo Translation table."
             }
             if ($translationBytes -lt 4 -or ($translationBytes % 4) -ne 0) {
@@ -336,20 +330,20 @@ jobs:
             $forbidden = @('Comments', 'FileDescription', 'FileVersion')
             foreach ($table in $tables) {
               foreach ($field in $expected.Keys) {
-                $actual = [BpbWin32ResourceVerifier]::ReadString($data, "\StringFileInfo\$table\$field")
+                $actual = [NotDevWin32ResourceVerifier]::ReadString($data, "\StringFileInfo\$table\$field")
                 if ($actual -cne $expected[$field]) {
                   throw "Embedded EXE VERSIONINFO mismatch for $field in $table. Expected '$($expected[$field])', got '$actual'."
                 }
               }
               foreach ($field in $forbidden) {
-                $actual = [BpbWin32ResourceVerifier]::ReadString($data, "\StringFileInfo\$table\$field")
+                $actual = [NotDevWin32ResourceVerifier]::ReadString($data, "\StringFileInfo\$table\$field")
                 if (![string]::IsNullOrEmpty($actual)) {
                   throw "Embedded EXE VERSIONINFO field $field in $table must be empty, got '$actual'."
                 }
               }
             }
 
-            $fixed = [BpbWin32ResourceVerifier]::ReadFixedVersions($data)
+            $fixed = [NotDevWin32ResourceVerifier]::ReadFixedVersions($data)
             $versionParts = '${{ steps.app_version.outputs.base_version }}'.Split('.')
             $revision = [uint32]${{ env.NOTDEV_DEV_REVISION }}
             $expectedHigh = ([uint32]$versionParts[0] -shl 16) -bor [uint32]$versionParts[1]
@@ -367,12 +361,12 @@ jobs:
           Write-Host "Verified embedded VERSIONINFO via Win32 VerQueryValue: ProductName=${{ matrix.product_name }}; ProductVersion=${{ steps.app_version.outputs.file_version }}; CompanyName=NotDev; Comments, FileDescription and FileVersion are empty; fixed versions are correct."
 
       - name: Install Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: xray/go.mod
           cache-dependency-path: xray/go.sum
 
-      - name: Build pinned Firefox VPN core (Windows only)
+      - name: Build NotDev proxy core (Edition 2, Windows only)
         if: matrix.platform == 'windows' && matrix.product == 'firefox'
         shell: pwsh
         run: pwsh -NoProfile -File scripts/build_firefox_core.ps1 -ReleaseDirectory "build/windows/x64/runner/Release"
@@ -465,8 +459,8 @@ jobs:
           VersionInfoProductTextVersion=$fileVersion
           VersionInfoVersion=$numericVersion
           VersionInfoTextVersion=$numericVersion
-          ArchitecturesAllowed=x64
-          ArchitecturesInstallIn64BitMode=x64
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
           PrivilegesRequired=lowest
           CloseApplications=yes
           UninstallDisplayIcon={app}\$appExe
@@ -549,18 +543,18 @@ jobs:
 
       - name: Package Windows portable application
         if: matrix.platform == 'windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: notdev-vpn-windows-${{ matrix.product }}-portable
+          name: ${{ matrix.product == 'firefox' && 'notdev-vpn-windows-edition2-portable' || 'notdev-vpn-windows-standard-portable' }}
           path: portable-output/
           if-no-files-found: error
           compression-level: 0
 
       - name: Package Windows installer
         if: matrix.platform == 'windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.product == 'firefox' && 'notdev-vpn-windows-f-installer' || 'notdev-vpn-windows-standard-installer' }}
+          name: ${{ matrix.product == 'firefox' && 'notdev-vpn-windows-edition2-installer' || 'notdev-vpn-windows-standard-installer' }}
           path: installer-output/${{ matrix.installer_base }}-v.${{ steps.app_version.outputs.file_version }}.exe
           if-no-files-found: error
 

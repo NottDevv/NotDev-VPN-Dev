@@ -25,7 +25,7 @@ on:
         required: true
         type: string
       release_notes:
-        description: Shared release notes; mark Firefox-only changes with [Firefox]
+        description: Shared release notes; mark Edition 2-only changes with [F]
         required: true
         type: string
       publish:
@@ -47,7 +47,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout release tooling
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Validate versions and both smoke runs
         env:
@@ -72,7 +72,7 @@ jobs:
           Write-Host "Verified both products in target run $targetId and base run $baseId."
 
       - name: Download target Standard installer
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: notdev-vpn-windows-standard-installer
           run-id: ${{ inputs.smoke_run_id }}
@@ -80,17 +80,17 @@ jobs:
           github-token: ${{ secrets.DEV_REPO_READ_TOKEN || github.token }}
           path: release-assets
 
-      - name: Download target Firefox installer
-        uses: actions/download-artifact@v4
+      - name: Download target Edition 2 installer
+        uses: actions/download-artifact@v8
         with:
-          name: notdev-vpn-windows-f-installer
+          name: notdev-vpn-windows-edition2-installer
           run-id: ${{ inputs.smoke_run_id }}
           repository: ${{ inputs.source_repository }}
           github-token: ${{ secrets.DEV_REPO_READ_TOKEN || github.token }}
           path: release-assets
 
       - name: Download target Standard portable payload
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: notdev-vpn-windows-standard-portable
           run-id: ${{ inputs.smoke_run_id }}
@@ -98,17 +98,17 @@ jobs:
           github-token: ${{ secrets.DEV_REPO_READ_TOKEN || github.token }}
           path: delta-input/current/standard
 
-      - name: Download target Firefox portable payload
-        uses: actions/download-artifact@v4
+      - name: Download target Edition 2 portable payload
+        uses: actions/download-artifact@v8
         with:
-          name: notdev-vpn-windows-firefox-portable
+          name: notdev-vpn-windows-edition2-portable
           run-id: ${{ inputs.smoke_run_id }}
           repository: ${{ inputs.source_repository }}
           github-token: ${{ secrets.DEV_REPO_READ_TOKEN || github.token }}
           path: delta-input/current/firefox
 
       - name: Download base Standard portable payload
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: notdev-vpn-windows-standard-portable
           run-id: ${{ inputs.base_smoke_run_id }}
@@ -116,10 +116,10 @@ jobs:
           github-token: ${{ secrets.DEV_REPO_READ_TOKEN || github.token }}
           path: delta-input/base/standard
 
-      - name: Download base Firefox portable payload
-        uses: actions/download-artifact@v4
+      - name: Download base Edition 2 portable payload
+        uses: actions/download-artifact@v8
         with:
-          name: notdev-vpn-windows-firefox-portable
+          name: notdev-vpn-windows-edition2-portable
           run-id: ${{ inputs.base_smoke_run_id }}
           repository: ${{ inputs.source_repository }}
           github-token: ${{ secrets.DEV_REPO_READ_TOKEN || github.token }}
@@ -132,8 +132,8 @@ jobs:
           $baseVersion = '${{ inputs.base_version }}'
           $standardBase = 'delta-input/base/standard/NotDev VPN'
           $standardCurrent = 'delta-input/current/standard/NotDev VPN'
-          $firefoxBase = 'delta-input/base/firefox/NotDev VPN Firefox'
-          $firefoxCurrent = 'delta-input/current/firefox/NotDev VPN Firefox'
+          $firefoxBase = 'delta-input/base/firefox/NotDev VPN Edition 2'
+          $firefoxCurrent = 'delta-input/current/firefox/NotDev VPN Edition 2'
           foreach ($payloadPath in @($standardBase, $standardCurrent, $firefoxBase, $firefoxCurrent)) { if (!(Test-Path -LiteralPath $payloadPath)) { throw "Portable payload root missing: $payloadPath" } }
           pwsh -NoProfile -File scripts/build_delta_installer.ps1 -BaseDirectory $standardBase -CurrentDirectory $standardCurrent -Version $version -BaseVersion $baseVersion -Product standard -DeltaFileName "notdev-vpn-windows-x64-v.$version-from-v.$baseVersion.delta.zip" -FullInstallerPath "release-assets/notdev-vpn-windows-x64-v.$version.exe"
           if ($LASTEXITCODE -ne 0) { throw 'Standard delta archive generation failed.' }
@@ -154,7 +154,7 @@ jobs:
           Get-ChildItem release-assets | Select-Object Name, Length | Format-Table -AutoSize
 
       - name: Upload assembled assets for review
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: notdev-vpn-release-assets-v${{ inputs.version }}
           path: release-assets/*
@@ -168,7 +168,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download verified release assets
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: notdev-vpn-release-assets-v${{ inputs.version }}
           path: release-assets
@@ -178,7 +178,7 @@ jobs:
         run: |
           if gh release view "v${{ inputs.version }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then echo 'Release already exists; refusing to overwrite.'; exit 1; fi
       - name: Publish shared release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ inputs.version }}
           name: NotDev VPN v${{ inputs.version }}
