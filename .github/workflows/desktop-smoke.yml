@@ -106,19 +106,45 @@ jobs:
         run: |
           $path = "windows/runner/main.cpp"
           $source = Get-Content $path -Raw
-          $source = $source.Replace('Win32Window::Size size(1280, 720);', 'Win32Window::Size size(680, 656);')
+
+          # Flutter's generated project title now follows --project-name=notdev.
+          # Match the generated title instead of assuming the legacy "bpb" string.
+          $sizePattern = 'Win32Window::Size size\(\d+,\s*\d+\);'
+          $sizeMatches = [regex]::Matches($source, $sizePattern)
+          if ($sizeMatches.Count -ne 1) {
+            throw "Expected exactly one generated Win32Window size declaration; found $($sizeMatches.Count)."
+          }
+          $sizeMatch = $sizeMatches[0]
+          $source = $source.Remove($sizeMatch.Index, $sizeMatch.Length).Insert($sizeMatch.Index, 'Win32Window::Size size(680, 656);')
+
           $windowTitle = 'NotDev VPN v${{ steps.app_version.outputs.version }}'
-          $replacement = 'const wchar_t* window_title = L"' + $windowTitle + '";' + [Environment]::NewLine + '  if (!window.Create(window_title, origin, size))'
-          $source = $source.Replace('if (!window.Create(L"bpb", origin, size))', $replacement)
+          $createPattern = 'if \(!window\.Create\(L"[^"]*", origin, size\)\)'
+          $createMatches = [regex]::Matches($source, $createPattern)
+          if ($createMatches.Count -ne 1) {
+            throw "Expected exactly one generated window.Create title call; found $($createMatches.Count)."
+          }
+          $createMatch = $createMatches[0]
+          $windowReplacement = 'const wchar_t* window_title = L"' + $windowTitle + '";' + [Environment]::NewLine + '  if (!window.Create(window_title, origin, size))'
+          $source = $source.Remove($createMatch.Index, $createMatch.Length).Insert($createMatch.Index, $windowReplacement)
+
           if ($source -notmatch 'Win32Window::Size size\(680, 656\);' -or
-              !$source.Contains($windowTitle)) {
-            throw "Could not apply product-specific Windows window identity/size patch."
+              !$source.Contains($windowTitle) -or
+              !$source.Contains('window.Create(window_title, origin, size)')) {
+            throw "Could not verify product-specific Windows window identity/size patch."
           }
           Set-Content -Path $path -Value $source -Encoding utf8
+
+          # The generated CMake binary name follows --project-name=notdev too.
           $cmake = "windows/CMakeLists.txt"
           $cmakeSource = Get-Content $cmake -Raw
-          $cmakeUpdated = $cmakeSource -replace 'set\(BINARY_NAME "bpb"\)', 'set(BINARY_NAME "${{ matrix.executable_name }}")'
-          if ($cmakeUpdated -eq $cmakeSource) { throw "Could not set the product executable name in $cmake" }
+          $binaryPattern = 'set\(BINARY_NAME\s+"[^"]+"\)'
+          $binaryMatches = [regex]::Matches($cmakeSource, $binaryPattern)
+          if ($binaryMatches.Count -ne 1) {
+            throw "Expected exactly one generated BINARY_NAME declaration in $cmake; found $($binaryMatches.Count)."
+          }
+          $binaryReplacement = 'set(BINARY_NAME "${{ matrix.executable_name }}")'
+          $binaryMatch = $binaryMatches[0]
+          $cmakeUpdated = $cmakeSource.Remove($binaryMatch.Index, $binaryMatch.Length).Insert($binaryMatch.Index, $binaryReplacement)
           Set-Content -Path $cmake -Value $cmakeUpdated -Encoding utf8
 
       - name: Set WebView2 MSVC compatibility flag
