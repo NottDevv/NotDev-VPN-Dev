@@ -348,7 +348,7 @@ class _Metrics extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(child: _ConnectionTypeMetric()),
           const SizedBox(width: 8),
-          Expanded(child: _SpeedMetric(icon: Symbols.upload_rounded, value: state.upSpeed, color: const Color(0xFF4F8DF7))),
+          Expanded(child: _SpeedMetric(icon: Symbols.upload_rounded, value: state.upSpeed, color: const Color(0xFFFF4D5A))),
         ]),
       ],
     );
