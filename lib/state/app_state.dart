@@ -1711,7 +1711,7 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  Future<File> downloadUpdate(AppUpdate update) async {
+  Future<File> downloadUpdate(AppUpdate update, {bool useDelta = true}) async {
     if (!Platform.isWindows) {
       throw const UpdateException('Automatic installer downloads are supported on Windows only.');
     }
@@ -1732,16 +1732,28 @@ class AppState extends ChangeNotifier {
 
     final client = proxiedClient(isConnected ? LocalProxy.port : null);
     try {
+      final selectedUpdate = Platform.isWindows
+          ? await UpdateChecker(client).checkDesktop(
+              installed: (await VpnChannel.appInfo()).version,
+              preferDelta: useDelta,
+            )
+          : update;
+      if (selectedUpdate == null) {
+        throw const UpdateException('The selected update is no longer available.');
+      }
+      if (useDelta && Platform.isWindows && !selectedUpdate.isDelta) {
+        throw const UpdateException('A Delta package for this exact installed version is not available. Choose Full Update.');
+      }
       final file = await UpdateDownloader(client).download(
-        update,
+        selectedUpdate,
         onProgress: (progress) {
           updateDownloadProgress = progress;
           notifyListeners();
         },
       );
       downloadedUpdatePath = file.path;
-      downloadedUpdateIsDelta = update.isDelta;
-      downloadedUpdateVersion = update.version;
+      downloadedUpdateIsDelta = selectedUpdate.isDelta;
+      downloadedUpdateVersion = selectedUpdate.version;
       return file;
     } catch (error) {
       updateDownloadError = error.toString();
@@ -1909,39 +1921,82 @@ try {
       exit(0);
     }
 
+    final currentPid = pid;
+    final tempDirectory = Directory.systemTemp;
     final helper = File(
-      '${Directory.systemTemp.path}${Platform.pathSeparator}notdev-update-launcher.ps1',
+      '${tempDirectory.path}${Platform.pathSeparator}notdev-update-launcher-$currentPid.ps1',
     );
+    final logFile = File(
+      '${tempDirectory.path}${Platform.pathSeparator}notdev-update-launcher-$currentPid.log',
+    );
+    final windowsDirectory = Platform.environment['WINDIR'] ?? r'C:\Windows';
+    final powershell = File(
+      '$windowsDirectory${Platform.pathSeparator}System32${Platform.pathSeparator}WindowsPowerShell${Platform.pathSeparator}v1.0${Platform.pathSeparator}powershell.exe',
+    );
+    if (!await powershell.exists()) {
+      throw UpdateException('Windows PowerShell was not found at ${powershell.path}.');
+    }
     await helper.writeAsString(r'''
 param(
   [Parameter(Mandatory=$true)][int]$TargetPid,
-  [Parameter(Mandatory=$true)][string]$InstallerPath
+  [Parameter(Mandatory=$true)][string]$InstallerPath,
+  [Parameter(Mandatory=$true)][string]$LogPath
 )
-while (Get-Process -Id $TargetPid -ErrorAction SilentlyContinue) {
-  Start-Sleep -Seconds 1
+$ErrorActionPreference = 'Stop'
+function Write-UpdateLog([string]$Message) {
+  try { Add-Content -LiteralPath $LogPath -Value "[$(Get-Date -Format o)] $Message" -Encoding UTF8 } catch {}
 }
-if (!(Test-Path -LiteralPath $InstallerPath)) {
-  exit 2
+try {
+  Write-UpdateLog "Helper started. Helper PID=$PID; target PID=$TargetPid."
+  while (Get-Process -Id $TargetPid -ErrorAction SilentlyContinue) {
+    Start-Sleep -Seconds 1
+  }
+  Write-UpdateLog 'Target application exited.'
+  if (!(Test-Path -LiteralPath $InstallerPath -PathType Leaf)) {
+    throw "Installer not found: $InstallerPath"
+  }
+  Start-Process -FilePath $InstallerPath
+  Write-UpdateLog 'Full installer launched.'
+} catch {
+  Write-UpdateLog "ERROR: $_"
+  try {
+    Add-Type -AssemblyName PresentationFramework
+    [System.Windows.MessageBox]::Show("NotDev VPN could not start the installer. See log: $LogPath",'NotDev VPN Update') | Out-Null
+  } catch {}
+  exit 1
 }
-Start-Process -FilePath $InstallerPath
 ''', flush: true);
-    await Process.start(
-      'powershell.exe',
+    if (!await helper.exists() || (await helper.length()) == 0) {
+      throw const UpdateException('Could not write the update launcher script.');
+    }
+    await logFile.writeAsString(
+      '[${DateTime.now().toIso8601String()}] App prepared full-update launcher for PID $currentPid.\n',
+      flush: true,
+    );
+    final helperProcess = await Process.start(
+      powershell.path,
       [
         '-NoProfile',
         '-NonInteractive',
+        '-WindowStyle',
+        'Hidden',
         '-ExecutionPolicy',
         'Bypass',
         '-File',
         helper.path,
         '-TargetPid',
-        '$pid',
+        currentPid.toString(),
         '-InstallerPath',
         installerPath,
+        '-LogPath',
+        logFile.path,
       ],
       mode: ProcessStartMode.detached,
     );
-    // The detached helper waits for this process to exit before launching Setup.
+    if (helperProcess.pid <= 0) {
+      throw const UpdateException('Windows did not start the full-update helper.');
+    }
+    // The detached helper waits for this exact process to exit before launching Setup.
     exit(0);
   }
 
