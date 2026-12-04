@@ -1626,7 +1626,7 @@ class _SettingsSectionsState extends State<_SettingsSections> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
             child: Row(children: [
-              _sectionIconWidget(title, 18),
+              HoverAnimatedIcon(child: _sectionIconWidget(title, 18)),
               const SizedBox(width: 9),
               Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelLarge?.copyWith(
@@ -1951,7 +1951,7 @@ Widget _sectionIconWidget(String title, double size) {
           ? fallback
           : Image.asset(asset, width: size, height: size, fit: BoxFit.contain,
               filterQuality: FilterQuality.high, errorBuilder: (_, _, _) => fallback);
-  return HoverAnimatedIcon(child: SizedBox(width: size, height: size, child: Center(child: icon)));
+  return SizedBox(width: size, height: size, child: Center(child: icon));
 }
 
 /// Consistent rounded icons for the Settings navigation.
