@@ -15,6 +15,7 @@ class AppUpdate {
   final String? sha256;
   final int? size;
   final String? assetName;
+  final bool deltaAvailable;
 
   bool get isDelta => assetName?.endsWith('.delta.zip') ?? false;
 
@@ -26,6 +27,7 @@ class AppUpdate {
     this.sha256,
     this.size,
     this.assetName,
+    this.deltaAvailable = false,
   });
 }
 
@@ -110,7 +112,7 @@ class UpdateChecker {
 
   /// Windows products share one vX.Y.Z release and select their own installer asset.
   /// Product suffixes and CI build numbers are display metadata, not version components.
-  Future<AppUpdate?> checkDesktop({required String installed}) async {
+  Future<AppUpdate?> checkDesktop({required String installed, bool preferDelta = true}) async {
     final json = await _latestRelease(_desktopLatest);
     if (json['draft'] == true || json['prerelease'] == true) return null;
 
@@ -124,12 +126,13 @@ class UpdateChecker {
     final installerName = desktopInstallerAssetName(latestVersion);
     final deltaName = desktopDeltaInstallerAssetName(latestVersion, currentVersion);
     final assets = (json['assets'] as List? ?? const []).whereType<Map>();
-    // Prefer a delta package built for this exact installed base version.
-    // Keep the full installer as a compatibility fallback.
+    // Delta is offered only when the release contains a package for this exact installed base.
+    // The user explicitly chooses between this package and the full installer.
     final deltaAsset = assets.where((asset) => asset['name'] == deltaName).firstOrNull;
     final fullAsset = assets.where((asset) => asset['name'] == installerName).firstOrNull;
-    final installerAsset = deltaAsset ?? fullAsset;
-    final selectedAssetName = deltaAsset != null ? deltaName : installerName;
+    final useDelta = preferDelta && deltaAsset != null;
+    final installerAsset = useDelta ? deltaAsset : fullAsset;
+    final selectedAssetName = useDelta ? deltaName : installerName;
     final installerUrl = installerAsset == null
         ? null
         : '${installerAsset['browser_download_url']}';
@@ -155,6 +158,7 @@ class UpdateChecker {
       sha256: RegExp(r'^[0-9a-f]{64}$').hasMatch(digest) ? digest : null,
       size: (installerAsset?['size'] as num?)?.toInt(),
       assetName: selectedAssetName,
+      deltaAvailable: deltaAsset != null,
     );
   }
 
