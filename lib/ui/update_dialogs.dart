@@ -12,7 +12,7 @@ Future<void> showUpdateAvailableDialog(
   AppState state,
   AppUpdate update,
 ) async {
-  final startDownload = await showDialog<bool>(
+  final selectedUpdateType = await showDialog<String>(
     context: context,
     barrierDismissible: false,
     builder: (dialogContext) => Dialog(
@@ -81,22 +81,39 @@ Future<void> showUpdateAvailableDialog(
               ],
               const SizedBox(height: 24),
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                    child: const Text('Not Now'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF16A36A),
-                      foregroundColor: Colors.white,
+                  Expanded(
+                    child: FilledButton.tonal(
+                      onPressed: update.deltaAvailable
+                          ? () => Navigator.of(dialogContext).pop('delta')
+                          : null,
+                      child: const Text('Delta Update'),
                     ),
-                    onPressed: () => Navigator.of(dialogContext).pop(true),
-                    child: const Text('Update Now'),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF16A36A),
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.of(dialogContext).pop('full'),
+                      child: const Text('Full Update'),
+                    ),
                   ),
                 ],
+              ),
+              if (!update.deltaAvailable) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Delta Update is not available for this installed version.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12),
+                ),
+              ],
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Not Now'),
               ),
             ],
           ),
@@ -105,18 +122,24 @@ Future<void> showUpdateAvailableDialog(
     ),
   );
 
-  if (startDownload == true && context.mounted) {
-    await showUpdateDownloadDialog(context, state, update);
+  if (selectedUpdateType != null && context.mounted) {
+    await showUpdateDownloadDialog(
+      context,
+      state,
+      update,
+      useDelta: selectedUpdateType == 'delta',
+    );
   }
 }
 
 Future<void> showUpdateDownloadDialog(
   BuildContext context,
   AppState state,
-  AppUpdate update,
-) async {
+  AppUpdate update, {
+  bool useDelta = true,
+}) async {
   if (!state.updateDownloading && state.downloadedUpdatePath == null) {
-    unawaited(state.downloadUpdate(update).then<void>((_) {}, onError: (Object _) {}));
+    unawaited(state.downloadUpdate(update, useDelta: useDelta).then<void>((_) {}, onError: (Object _) {}));
   }
 
   final install = await showDialog<bool>(
@@ -137,7 +160,7 @@ Future<void> showUpdateDownloadDialog(
         final error = state.updateDownloadError;
 
         return AlertDialog(
-          title: const Text('Downloading Update'),
+          title: Text(useDelta ? 'Downloading Delta Update' : 'Downloading Full Update'),
           content: SizedBox(
             width: 390,
             child: Column(
@@ -186,7 +209,7 @@ Future<void> showUpdateDownloadDialog(
               FilledButton(
                 onPressed: state.updateDownloading
                     ? null
-                    : () => unawaited(state.downloadUpdate(update).then<void>((_) {}, onError: (Object _) {})),
+                    : () => unawaited(state.downloadUpdate(update, useDelta: useDelta).then<void>((_) {}, onError: (Object _) {})),
                 child: const Text('Retry'),
               ),
             if (complete)
